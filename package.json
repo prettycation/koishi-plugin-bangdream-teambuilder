@@ -1,0 +1,45 @@
+{
+  "name": "@prettycation/koishi-plugin-bangdream-teambuilder",
+  "version": "0.1.0",
+  "description": "BanG Dream! 组队计算、最高分与活动 PT 优化，使用 Tsugu 本地绑定",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prettycation/koishi-plugin-bangdream-teambuilder.git"
+  },
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "team.js"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "koishi",
+    "plugin",
+    "bangdream",
+    "tsugu",
+    "teambuilder"
+  ],
+  "peerDependencies": {
+    "koishi": "^4.18.2"
+  },
+  "koishi": {
+    "description": {
+      "zh-CN": "使用 Tsugu 本地绑定查询组队配置、计算最高分与活动 PT"
+    },
+    "service": {
+      "required": [
+        "database"
+      ]
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}
