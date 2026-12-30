@@ -1,6 +1,6 @@
 'use strict'
 const { Schema, h } = require('koishi')
-const { integer, binding, pt, post } = require('./team')
+const { integer, binding, pt, post, liveModes, usage, validate, UsageError } = require('./team')
 
 exports.name = 'bangdream-teambuilder'
 exports.inject = ['database']
@@ -30,6 +30,7 @@ exports.apply = (ctx, config) => {
     return command.userFields(['tsugu']).action(async ({ session, options }, ...args) => {
       let key
       try {
+        validate(command, options, args)
         const player = binding(session.user.tsugu)
         const fields = build(options, ...args)
         const id = player.mainServer + '/' + player.playerId
@@ -40,13 +41,18 @@ exports.apply = (ctx, config) => {
         if (path === '/searchComposition') delete body.playerId
         return (await post(config, path, body)).map(render)
       } catch (error) {
-        return h.text(error.message)
+        return h.text(error instanceof UsageError ? error.message + '\n' + usage(command) : error.message)
       } finally {
         if (key) pending.delete(key)
       }
     })
   }
   const sub = (name, description) => root.subcommand(name, description)
+  function withOptions(command, definitions) {
+    for (const [name, syntax, hint] of definitions)
+      command.option(name, syntax + ' ' + hint, { hint })
+    return command
+  }
   register(root, detail, (_, eventId) => ({ eventId }))
   register(sub('查组队 [eventId:posint] [id:posint]', '查看推荐队伍'), '/searchComposition',
     (_, eventId, id) => ({ eventId, id }))
@@ -64,21 +70,22 @@ exports.apply = (ctx, config) => {
       const target = slot === 'all' ? { id: -1 } : { slot: integer(Number(slot), 1, 3, '位置') - 1 }
       return { ...target, songId, difficulty }
     })
-  register(sub('添加卡牌 <text:text>', '向模拟卡组添加卡牌')
-    .option('skill', '-s <skill:integer> 技能等级')
-    .option('rank', '-r <rank:integer> 突破等级'), detail + '/addCard',
+  register(withOptions(sub('添加卡牌 <text:text>', '向模拟卡组添加卡牌'), [
+    ['skill', '-s <skill:integer>', '技能等级'],
+    ['rank', '-r <rank:integer>', '突破等级'],
+  ]), detail + '/addCard',
     (o, text) => ({ text, skill_level: integer(o.skill ?? 1, 1, 5, '技能等级'), break_rank: integer(o.rank ?? 0, 0, 4, '突破等级') }))
   register(sub('删除卡牌 <text:text>', '从模拟卡组移除卡牌'), detail + '/delCard', (_, text) => ({ text }))
   register(sub('开始计算 [eventId:posint]', '计算最高分队伍'), team,
     (_, eventId) => ({ eventId, mode: 'maximize' }))
   register(sub('微操计算 [eventId:posint]', '优化队伍击打时机'), team,
     (_, eventId) => ({ eventId, mode: 'maximize', hitTiming: true }))
-  register(sub('PT计算 [eventId:posint]', '计算活动 PT 队伍')
-    .option('band', '-b <band:integer> 实际支援乐队综合力')
-    .option('live', '-l <live:string> 演出模式')
-    .option('stat', '-z <stat:integer> 协力队友综合力')
-    .option('skill', '-s <skill:integer> 协力队长加分百分比')
-    .option('duration', '-t <duration:number> 协力技能秒数')
-    .example('PT计算 333 -b 290000 -l solo'), team,
+  register(withOptions(sub('PT计算 [eventId:posint]', '计算活动 PT 队伍'), [
+    ['band', '-b <band:integer>', '任务 LIVE 需填实际支援乐队综合力'],
+    ['live', '-l <live:string>', '演出模式（单人 solo，协力 cooperative），按活动可选 ' + liveModes.join('、')],
+    ['stat', '-z <stat:integer>', '协力队友综合力（四人统一）'],
+    ['skill', '-s <skill:integer>', '协力队长加分百分比'],
+    ['duration', '-t <duration:number>', '协力技能秒数'],
+  ]), team,
     (options, eventId) => ({ eventId, ...pt(options) }))
 }

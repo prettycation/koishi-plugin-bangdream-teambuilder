@@ -19,17 +19,35 @@ function binding(user) {
   return { mainServer: Number(server), playerId: integer(Number(player.playerId), 1, Number.MAX_SAFE_INTEGER, '玩家 ID') }
 }
 
+const liveModes = ['solo', 'cooperative', 'versus', 'festival', 'medley', 'challenge_cp']
+
+function usage(command) {
+  return [command.displayName + command.declaration,
+    ...Object.values(command._options).filter(o => o.hint).map(o => o.syntax + ' ' + o.hint),
+  ].join('\n')
+}
+
+class UsageError extends Error {}
+
+function validate(command, options, args) {
+  const unknown = Object.keys(options).filter(key => !Object.hasOwn(command._options, key))
+  const extra = command._arguments.at(-1)?.variadic ? [] : args.slice(command._arguments.length)
+  const issues = []
+  if (unknown.length) issues.push('未知选项 ' + unknown.map(k => (k.length === 1 ? '-' : '--') + k).join('、'))
+  if (extra.length) issues.push('多余参数 ' + extra.join('、'))
+  if (issues.length) throw new UsageError(issues.join('，').slice(0, 120))
+}
+
 function pt(options) {
   const { band, live, stat, skill, duration } = options
   const request = {}
   if (live) {
-    if (!['solo', 'cooperative', 'versus', 'festival', 'medley', 'challenge_cp'].includes(live))
-      throw new Error('未知演出模式，请查看帮助。')
+    if (!liveModes.includes(live)) throw new UsageError('未知演出模式。')
     request.liveVariant = live
   }
   if (live === 'cooperative' || [stat, skill, duration].some(x => x != null)) {
     if (live !== 'cooperative' || !Number.isFinite(duration) || duration <= 0 || duration > 10)
-      throw new Error('协力请同时指定 -l cooperative -z 综合力 -s 加分百分比 -t 技能秒数')
+      throw new UsageError('协力需选择 cooperative 并填写队友综合力、加分百分比和技能秒数（大于 0 且不超过 10）。')
     request.cooperative = { teammates: {
       expectedStat: integer(stat, 0, 1000000, '队友综合力'),
       leaderScoreUp: integer(skill, 0, 300, '加分百分比') / 100,
@@ -58,11 +76,15 @@ async function post(config, path, body) {
   if (!response.ok || result?.status === 'error') {
     if (response.status === 401 || response.status === 403) throw new Error('组队后端拒绝访问，请检查令牌。')
     if (response.status === 404) throw new Error('组队后端缺少接口 ' + path)
-    throw new Error(typeof result?.message === 'string' ? result.message.slice(0, 240) : '组队请求失败 HTTP ' + response.status)
+    const message = typeof result?.message === 'string' ? result.message.slice(0, 240) : '组队请求失败 HTTP ' + response.status
+    // PT errors can append instructions intended for a different client.
+    if (body.mode === 'pt-maximize' && response.status === 400)
+      throw new UsageError(message.split(/[。\n]/, 1)[0])
+    throw new Error(message)
   }
   const items = result?.data?.items ?? result
   if (!Array.isArray(items) || !items.length) throw new Error('未收到组队结果，请检查后端版本。')
   return items
 }
 
-module.exports = { integer, binding, pt, post }
+module.exports = { integer, binding, pt, post, liveModes, usage, validate, UsageError }

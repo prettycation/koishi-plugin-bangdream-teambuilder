@@ -1,6 +1,6 @@
 {
   "name": "@prettycation/koishi-plugin-bangdream-teambuilder",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "BanG Dream! 组队计算、最高分与活动 PT 优化，使用 Tsugu 本地绑定",
   "license": "MIT",
   "repository": {

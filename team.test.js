@@ -1,6 +1,29 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { binding, pt, post } = require('./team')
+const { binding, pt, post, usage, validate, UsageError } = require('./team')
+
+test('help and validation follow the registered command, including new options', () => {
+  const command = {
+    displayName: '示例', declaration: ' [id]', _arguments: [{ name: 'id' }],
+    _options: { mode: { syntax: '-m, --mode <mode>', hint: '模式' } },
+  }
+  assert.throws(() => validate(command, { 1: 'solo' }, []), /未知选项 -1/)
+  assert.throws(() => validate(command, { support: 123 }, []), /未知选项 --support/)
+  assert.throws(() => validate(command, {}, [12, '支援123']), /多余参数 支援123/)
+  assert.equal(usage(command), '示例 [id]\n-m, --mode <mode> 模式')
+  command._options.extra = { syntax: '--extra', hint: '附加项' }
+  validate(command, { extra: true }, [12])
+  assert.match(usage(command), /--extra 附加项/)
+  command._arguments[0].variadic = true
+  validate(command, {}, [12, 13])
+})
+
+test('PT validation keeps the cause and leaves syntax to Koishi', async t => {
+  t.mock.method(global, 'fetch', async () =>
+    Response.json({ message: '缺少参数。另一客户端的用法。' }, { status: 400 }))
+  await assert.rejects(post({ backendUrl: 'http://example.invalid' }, '/calcResult/team', pt({})),
+    error => error instanceof UsageError && error.message === '缺少参数')
+})
 
 test('uses selected player without updating observed server preferences', () => {
   const user = Object.freeze({
